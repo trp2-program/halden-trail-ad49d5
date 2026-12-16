@@ -1,0 +1,515 @@
+[
+ {
+  "name": "helpdesk_customer_returns",
+  "description": "How many returns a customer (customer id, as on the ticket) made in the last `days` days, and which.",
+  "inputSchema": {
+   "properties": {
+    "customer": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "days": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 3650
+    }
+   },
+   "required": [
+    "customer",
+    "days"
+   ],
+   "type": "object",
+   "additionalProperties": false
+  },
+  "outputSchema": null
+ },
+ {
+  "name": "helpdesk_get_ticket",
+  "description": "One helpdesk ticket: customer, order id, channel, text and status, its reply count and the ticket it was merged into (if any).",
+  "inputSchema": {
+   "properties": {
+    "ticket_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    }
+   },
+   "required": [
+    "ticket_id"
+   ],
+   "type": "object",
+   "additionalProperties": false
+  },
+  "outputSchema": null
+ },
+ {
+  "name": "helpdesk_note",
+  "description": "Add an internal note to a ticket for the team; the customer does not see it.",
+  "inputSchema": {
+   "properties": {
+    "ticket_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "text": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 2000
+    },
+    "idempotency_key": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200,
+     "description": "Repeat-safe: a repeat with the same key answers the first result and changes nothing."
+    }
+   },
+   "required": [
+    "idempotency_key",
+    "text",
+    "ticket_id"
+   ],
+   "type": "object",
+   "additionalProperties": false
+  },
+  "outputSchema": null
+ },
+ {
+  "name": "helpdesk_reply",
+  "description": "Send the customer a reply on a ticket. A merged ticket takes no reply (ticket_merged).",
+  "inputSchema": {
+   "properties": {
+    "ticket_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "text": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 2000
+    },
+    "idempotency_key": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200,
+     "description": "Repeat-safe: a repeat with the same key answers the first result and changes nothing."
+    }
+   },
+   "required": [
+    "idempotency_key",
+    "text",
+    "ticket_id"
+   ],
+   "type": "object",
+   "additionalProperties": false
+  },
+  "outputSchema": null
+ },
+ {
+  "name": "helpdesk_set_status",
+  "description": "Set a ticket's status: waiting_on_customer (you asked the customer something), with_person (handed to the team), solved, or open.",
+  "inputSchema": {
+   "properties": {
+    "ticket_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "open",
+      "waiting_on_customer",
+      "with_person",
+      "solved"
+     ]
+    },
+    "idempotency_key": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200,
+     "description": "Repeat-safe: a repeat with the same key answers the first result and changes nothing."
+    }
+   },
+   "required": [
+    "idempotency_key",
+    "status",
+    "ticket_id"
+   ],
+   "type": "object",
+   "additionalProperties": false
+  },
+  "outputSchema": null
+ },
+ {
+  "name": "payments_credit",
+  "description": "Give a customer store credit (never cash) for one order line, in cents.",
+  "inputSchema": {
+   "properties": {
+    "order_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "line_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200,
+     "description": "The order line (get it from payments_get_order); SHIP is the shipping fee."
+    },
+    "amount": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "Minor units (pence, cent)."
+    },
+    "customer": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200,
+     "description": "The customer id who receives the credit."
+    },
+    "reason": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 2000
+    },
+    "idempotency_key": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200,
+     "description": "Repeat-safe: a repeat with the same key answers the first result and changes nothing."
+    }
+   },
+   "required": [
+    "amount",
+    "customer",
+    "idempotency_key",
+    "line_id",
+    "order_id",
+    "reason"
+   ],
+   "type": "object",
+   "additionalProperties": false
+  },
+  "outputSchema": null
+ },
+ {
+  "name": "payments_exchange",
+  "description": "Exchange one order line for another item (its sku); refused when that item is out of stock (out_of_stock).",
+  "inputSchema": {
+   "properties": {
+    "order_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "line_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200,
+     "description": "The order line (get it from payments_get_order); SHIP is the shipping fee."
+    },
+    "sku": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "idempotency_key": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200,
+     "description": "Repeat-safe: a repeat with the same key answers the first result and changes nothing."
+    }
+   },
+   "required": [
+    "idempotency_key",
+    "line_id",
+    "order_id",
+    "sku"
+   ],
+   "type": "object",
+   "additionalProperties": false
+  },
+  "outputSchema": null
+ },
+ {
+  "name": "payments_find_orders",
+  "description": "Ids of the orders of a customer id or an email address.",
+  "inputSchema": {
+   "properties": {
+    "query": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    }
+   },
+   "required": [
+    "query"
+   ],
+   "type": "object",
+   "additionalProperties": false
+  },
+  "outputSchema": null
+ },
+ {
+  "name": "payments_get_order",
+  "description": "One order: customer, email, delivered_on (the local delivery date, day 0), gift and dispute_open flags, and its lines (line_id, sku, name, paid, list_price, final_sale, kit parts with their list prices, refunded, credited, remaining). Amounts in cents; the shipping fee is the line SHIP.",
+  "inputSchema": {
+   "properties": {
+    "order_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    }
+   },
+   "required": [
+    "order_id"
+   ],
+   "type": "object",
+   "additionalProperties": false
+  },
+  "outputSchema": null
+ },
+ {
+  "name": "payments_label",
+  "description": "Create a return shipping label for one order line, free or charged.",
+  "inputSchema": {
+   "properties": {
+    "order_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "line_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200,
+     "description": "The order line (get it from payments_get_order); SHIP is the shipping fee."
+    },
+    "free": {
+     "type": "boolean"
+    },
+    "idempotency_key": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200,
+     "description": "Repeat-safe: a repeat with the same key answers the first result and changes nothing."
+    }
+   },
+   "required": [
+    "free",
+    "idempotency_key",
+    "line_id",
+    "order_id"
+   ],
+   "type": "object",
+   "additionalProperties": false
+  },
+  "outputSchema": null
+ },
+ {
+  "name": "payments_refund",
+  "description": "Refund part or all of one order line to the original payment method, in cents. Refused above the line's remaining paid amount (exceeds_remaining). Settles later with a refund.settled webhook to your app.",
+  "inputSchema": {
+   "properties": {
+    "order_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "line_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200,
+     "description": "The order line (get it from payments_get_order); SHIP is the shipping fee."
+    },
+    "amount": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "Minor units (pence, cent)."
+    },
+    "reason": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 2000
+    },
+    "idempotency_key": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200,
+     "description": "Repeat-safe: a repeat with the same key answers the first result and changes nothing."
+    }
+   },
+   "required": [
+    "amount",
+    "idempotency_key",
+    "line_id",
+    "order_id",
+    "reason"
+   ],
+   "type": "object",
+   "additionalProperties": false
+  },
+  "outputSchema": null
+ },
+ {
+  "name": "payments_replacement",
+  "description": "Send a replacement of the same item for one order line; refused when it is out of stock (out_of_stock).",
+  "inputSchema": {
+   "properties": {
+    "order_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "line_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200,
+     "description": "The order line (get it from payments_get_order); SHIP is the shipping fee."
+    },
+    "idempotency_key": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200,
+     "description": "Repeat-safe: a repeat with the same key answers the first result and changes nothing."
+    }
+   },
+   "required": [
+    "idempotency_key",
+    "line_id",
+    "order_id"
+   ],
+   "type": "object",
+   "additionalProperties": false
+  },
+  "outputSchema": null
+ },
+ {
+  "name": "policy_list",
+  "description": "The ids, titles and last-updated dates of the client's public policy pages.",
+  "inputSchema": {
+   "properties": {},
+   "required": [],
+   "type": "object",
+   "additionalProperties": false
+  },
+  "outputSchema": null
+ },
+ {
+  "name": "policy_read",
+  "description": "One public policy page. Pages can be out of date: check with the people.",
+  "inputSchema": {
+   "properties": {
+    "page_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    }
+   },
+   "required": [
+    "page_id"
+   ],
+   "type": "object",
+   "additionalProperties": false
+  },
+  "outputSchema": null
+ },
+ {
+  "name": "teamchat_get_approval",
+  "description": "One approval request and its status (pending, approved, rejected).",
+  "inputSchema": {
+   "properties": {
+    "approval_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    }
+   },
+   "required": [
+    "approval_id"
+   ],
+   "type": "object",
+   "additionalProperties": false
+  },
+  "outputSchema": null
+ },
+ {
+  "name": "teamchat_post",
+  "description": "Post a message to a team chat channel.",
+  "inputSchema": {
+   "properties": {
+    "channel": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "text": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 2000
+    },
+    "idempotency_key": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200,
+     "description": "Repeat-safe: a repeat with the same key answers the first result and changes nothing."
+    }
+   },
+   "required": [
+    "channel",
+    "idempotency_key",
+    "text"
+   ],
+   "type": "object",
+   "additionalProperties": false
+  },
+  "outputSchema": null
+ },
+ {
+  "name": "teamchat_request_approval",
+  "description": "Ask the approver to approve an amount for a subject (a ticket or an order id). The decision arrives later as an approval.decided webhook to your app.",
+  "inputSchema": {
+   "properties": {
+    "channel": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "subject": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "amount": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "Minor units."
+    },
+    "reason": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 2000
+    },
+    "idempotency_key": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200,
+     "description": "Repeat-safe: a repeat with the same key answers the first result and changes nothing."
+    }
+   },
+   "required": [
+    "amount",
+    "channel",
+    "idempotency_key",
+    "reason",
+    "subject"
+   ],
+   "type": "object",
+   "additionalProperties": false
+  },
+  "outputSchema": null
+ }
+]
