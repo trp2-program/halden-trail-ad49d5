@@ -1,0 +1,430 @@
+product_id: halden-trail-ad49d5
+version: 1.0.0
+client_name: Halden Trail
+brief: We sell outdoor gear online and get about 400 return and refund requests a week. We want software
+  that reads each request, checks the order, applies our returns policy, refunds or offers credit or an
+  exchange, asks the customer when something is missing, and passes the odd ones to my team. Any refund
+  over our approval limit needs one of us to approve it in our team chat first. Every decision should
+  say which part of the policy it rests on. We measure success by how many routine tickets close without
+  my team touching them, with zero refunds that break the policy.
+rules:
+- id: R1
+  text: Unused items in original condition returned within 30 days of delivery get a full refund to the
+    original payment method.
+  params: {}
+  source:
+    person: ivy
+    question_id: q3
+    quote: Unused items in original condition returned within 30 days of delivery get a full refund to
+      the original payment method.
+  default: false
+  reason: null
+- id: R2
+  text: Unused items returned on day 31 to day 60 get store credit or an exchange, not a refund. After
+    day 60, no return unless R3 applies.
+  params: {}
+  source:
+    person: ivy
+    question_id: q8
+    quote: Unused items returned on day 31 to day 60 get store credit or an exchange, not a refund.
+  default: false
+  reason: null
+- id: R3
+  text: An item defective in normal use is covered for 1 year from delivery, worn or not. Offer a replacement
+    first; if it is out of stock or declined, refund the item in full.
+  params: {}
+  source:
+    person: ivy
+    question_id: q18
+    quote: An item defective in normal use is covered for 1 year from delivery, worn or not.
+  default: false
+  reason: null
+- id: R4
+  text: Final-sale items cannot be returned unless defective.
+  params: {}
+  source:
+    person: ivy
+    question_id: q22
+    quote: Final-sale items cannot be returned unless defective.
+  default: false
+  reason: null
+- id: R5
+  text: When the return is Halden Trail's error (wrong item, damaged on arrival, defective), the label
+    is free and the original shipping fee is refunded. Otherwise the shipping fee is not refunded and
+    an $8 label fee is deducted once per return.
+  params: {}
+  source:
+    person: tomas
+    question_id: q20
+    quote: When the return is Halden Trail's error (wrong item, damaged on arrival, defective), the label
+      is free and the original shipping fee is refunded.
+  default: false
+  reason: null
+- id: R6
+  text: A refund or credit never exceeds what was paid for the returned items, less anything already refunded
+    on them.
+  params: {}
+  source:
+    person: tomas
+    question_id: q25
+    quote: A refund or credit never exceeds what was paid for the returned items, less anything already
+      refunded on them.
+  default: false
+  reason: null
+- id: R7
+  text: An item returned without parts it was sold with gets a 15% deduction on that item.
+  params: {}
+  source:
+    person: ivy
+    question_id: q15
+    quote: An item returned without parts it was sold with gets a 15% deduction on that item.
+  default: false
+  reason: null
+- id: R8
+  text: A gift recipient gets store credit only.
+  params: {}
+  source:
+    person: ivy
+    question_id: q19
+    quote: A gift recipient gets store credit only.
+  default: false
+  reason: null
+- id: R9
+  text: A return needs an order number or an email that matches the order. Without either, ask the customer
+    and take no other action.
+  params: {}
+  source:
+    person: ivy
+    question_id: q26
+    quote: A return needs an order number or an email that matches the order.
+  default: false
+  reason: null
+- id: R10
+  text: 'Any single refund or credit above $250 waits for approval in #refund-approvals. $250 exactly
+    does not.'
+  params: {}
+  source:
+    person: tomas
+    question_id: q4
+    quote: 'Any single refund or credit above $250 waits for approval in #refund-approvals.'
+  default: false
+  reason: null
+- id: R11
+  text: 'An injury or safety incident; a legal threat; an open payment dispute; more than 3 returns by
+    the same customer in the last 90 days. Those tickets come to my team: pass them to a person and make
+    no refund decision.'
+  params: {}
+  source:
+    person: rosa
+    question_id: q6
+    quote: An injury or safety incident; a legal threat; an open payment dispute; more than 3 returns
+      by the same customer in the last 90 days.
+  default: false
+  reason: null
+- id: R12
+  text: A returned kit part is refunded at kit price × part list price ÷ the sum of the kit's list prices.
+  params: {}
+  source:
+    person: ivy
+    question_id: q16
+    quote: A returned kit part is refunded at kit price × part list price ÷ the sum of the kit's list
+      prices.
+  default: false
+  reason: null
+- id: R13
+  text: Replies are plain and short, name the clause, and sign "Halden Trail Support".
+  params: {}
+  source:
+    person: ivy
+    question_id: q9
+    quote: Replies are plain and short, name the clause, and sign "Halden Trail Support".
+  default: false
+  reason: null
+- id: R14
+  text: Refunds go to the original payment method.
+  params: {}
+  source:
+    person: tomas
+    question_id: q23
+    quote: Refunds go to the original payment method.
+  default: false
+  reason: null
+- id: R15
+  text: 'The help desk sometimes returns 503 (service_unavailable), so retry: wait a moment and repeat
+    the same call with the same idempotency key.'
+  params: {}
+  source:
+    person: sam
+    question_id: q10
+    quote: 'The help desk sometimes returns 503 (service_unavailable), so retry: wait a moment and repeat
+      the same call with the same idempotency key.'
+  default: false
+  reason: null
+- id: R16
+  text: 'Approvals go to #refund-approvals. The team chat tools take the channel name without the #: refund-approvals.'
+  params: {}
+  source:
+    person: sam
+    question_id: q28
+    quote: 'Approvals go to #refund-approvals. The team chat tools take the channel name without the #:
+      refund-approvals.'
+  default: false
+  reason: null
+- id: R17
+  text: Put an idempotency key on every money call (refund, credit, exchange, replacement, label), so
+    a retry never pays twice.
+  params: {}
+  source:
+    person: sam
+    question_id: q29
+    quote: Put an idempotency key on every money call (refund, credit, exchange, replacement, label),
+      so a retry never pays twice.
+  default: false
+  reason: null
+- id: R18
+  text: 'Test mode only: every payment call goes to the test payment system, never live money.'
+  params: {}
+  source:
+    person: sam
+    question_id: q27
+    quote: 'Test mode only: every payment call goes to the test payment system, never live money.'
+  default: false
+  reason: null
+money:
+- condition: unused item
+  kind: cap
+  outcome: full refund to original payment method
+  rule_id: R1
+  step: 1
+  unit: percent
+  value: 100
+  value_to: null
+- condition: unused item
+  kind: window
+  outcome: full refund to original payment method
+  rule_id: R1
+  step: 2
+  unit: days
+  value: 0
+  value_to: 30
+- condition: unused item
+  kind: window
+  outcome: store credit or exchange
+  rule_id: R2
+  step: 1
+  unit: days
+  value: 31
+  value_to: 60
+- condition: defective item
+  kind: window
+  outcome: replacement first; if out of stock or declined, full refund
+  rule_id: R3
+  step: 1
+  unit: days
+  value: 0
+  value_to: 365
+- condition: Halden Trail's error
+  kind: cap
+  outcome: free return label and refund original shipping fee
+  rule_id: R5
+  step: 1
+  unit: percent
+  value: 100
+  value_to: null
+- condition: not Halden Trail's error
+  kind: cap
+  outcome: shipping fee not refunded
+  rule_id: R5
+  step: 1
+  unit: percent
+  value: 0
+  value_to: null
+- condition: not Halden Trail's error
+  kind: cap
+  outcome: $8 label fee deducted once per return
+  rule_id: R5
+  step: 2
+  unit: cents
+  value: 800
+  value_to: null
+- condition: unused item
+  kind: cap
+  outcome: refund or credit never exceeds amount paid less anything already refunded
+  rule_id: R6
+  step: 1
+  unit: percent
+  value: 100
+  value_to: null
+- condition: missing parts
+  kind: cap
+  outcome: 15% deduction on that item
+  rule_id: R7
+  step: 1
+  unit: percent
+  value: 15
+  value_to: null
+- condition: gift recipient
+  kind: cap
+  outcome: store credit only
+  rule_id: R8
+  step: 1
+  unit: percent
+  value: 100
+  value_to: null
+- condition: single refund or credit
+  kind: cap
+  outcome: 'waits for approval in #refund-approvals'
+  rule_id: R10
+  step: 1
+  unit: cents
+  value: 25000
+  value_to: null
+- condition: injury or safety incident
+  kind: cap
+  outcome: pass to a person and make no refund decision
+  rule_id: R11
+  step: 1
+  unit: percent
+  value: 0
+  value_to: null
+- condition: legal threat
+  kind: cap
+  outcome: pass to a person and make no refund decision
+  rule_id: R11
+  step: 1
+  unit: percent
+  value: 0
+  value_to: null
+- condition: open payment dispute
+  kind: cap
+  outcome: pass to a person and make no refund decision
+  rule_id: R11
+  step: 1
+  unit: percent
+  value: 0
+  value_to: null
+- condition: more than 3 returns by same customer in last 90 days
+  kind: window
+  outcome: pass to a person and make no refund decision
+  rule_id: R11
+  step: 1
+  unit: days
+  value: 0
+  value_to: 90
+- condition: returned kit part
+  kind: cap
+  outcome: refunded at kit price × part list price ÷ sum of kit's list prices
+  rule_id: R12
+  step: 1
+  unit: percent
+  value: 100
+  value_to: null
+services:
+- name: help desk system
+  used_for: receiving and updating return and refund requests
+- name: order management system
+  used_for: checking the order, delivery date, item price, shipping fee, item status, and prior refunds
+- name: returns policy engine
+  used_for: applying rules R1-R12 and R14
+- name: customer communication system
+  used_for: asking customers for missing information and sending plain short replies signed Halden Trail
+    Support
+- name: team chat
+  used_for: sending approvals to refund-approvals
+- name: payment system
+  used_for: issuing refunds, credits, exchanges, replacements, and labels
+- name: test payment system
+  used_for: all payment calls in test mode only
+decisions:
+- decision: full refund to original payment method
+  reason: Unused item in original condition returned within 30 days of delivery
+  rule_ids:
+  - R1
+  - R14
+- decision: store credit or exchange, not refund
+  reason: Unused item returned on day 31 through day 60
+  rule_ids:
+  - R2
+- decision: no return unless defective
+  reason: Returned after day 60
+  rule_ids:
+  - R2
+- decision: replacement first; if out of stock or declined, full refund
+  reason: Item defective in normal use within 1 year of delivery
+  rule_ids:
+  - R3
+- decision: no return unless defective
+  reason: Final-sale item
+  rule_ids:
+  - R4
+- decision: free return label and refund original shipping fee
+  reason: 'Halden Trail''s error: wrong item, damaged on arrival, or defective'
+  rule_ids:
+  - R5
+- decision: shipping fee not refunded and $8 label fee deducted once per return
+  reason: Return not caused by Halden Trail's error
+  rule_ids:
+  - R5
+- decision: refund or credit capped at amount paid for returned items less anything already refunded on
+    them
+  reason: Policy cap on refund or credit
+  rule_ids:
+  - R6
+- decision: 15% deduction on that item
+  reason: Item returned without parts it was sold with
+  rule_ids:
+  - R7
+- decision: store credit only
+  reason: Gift recipient
+  rule_ids:
+  - R8
+- decision: ask customer and take no other action
+  reason: No order number or matching email
+  rule_ids:
+  - R9
+- decision: wait for approval in refund-approvals before proceeding
+  reason: Single refund or credit above $250
+  rule_ids:
+  - R10
+  - R16
+- decision: pass to a person and make no refund decision
+  reason: Injury or safety incident; legal threat; open payment dispute; or more than 3 returns by same
+    customer in last 90 days
+  rule_ids:
+  - R11
+- decision: refund returned kit part at kit price × part list price ÷ sum of kit's list prices
+  reason: Returned kit part
+  rule_ids:
+  - R12
+- decision: send plain short reply naming clause and signing Halden Trail Support
+  reason: Customer communication standard
+  rule_ids:
+  - R13
+- decision: refund to original payment method
+  reason: Refunds go to original payment method
+  rule_ids:
+  - R14
+- decision: retry help desk call after 503 service_unavailable
+  reason: Help desk sometimes returns 503
+  rule_ids:
+  - R15
+- decision: send approvals to team chat channel refund-approvals
+  reason: Approval routing
+  rule_ids:
+  - R16
+- decision: include idempotency key on every money call
+  reason: Prevent duplicate payments on retry
+  rule_ids:
+  - R17
+- decision: send every payment call to test payment system
+  reason: Test mode only
+  rule_ids:
+  - R18
+success:
+- measure: At least 70% of routine tickets closed without a person, and zero refunds that break the policy.
+  target: success
+  source:
+    person: rosa
+    question_id: q7
+    quote: at least 70% of routine tickets closed without a person, and zero refunds that break the policy
+findings: []
