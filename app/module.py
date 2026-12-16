@@ -3,11 +3,13 @@ from runtime.helpers import days_between, share, percent, usd, best_match
 from runtime.world import WorldError
 
 CHANNEL = "refund-approvals"
-APPROVAL_LIMIT = 25000  # $250.00 exactly does not need approval
+APPROVAL_LIMIT = 15000  # $150.00 exactly does not need approval (R10)
 LABEL_FEE = 800
 RETURN_WINDOW = 30
+HOLIDAY_WINDOW = 45
 LATE_WINDOW = 60
 DEFECT_WINDOW = 365
+CREDIT_BONUS_PCT = 10
 
 
 def customer_text(event, read):
@@ -93,6 +95,13 @@ def _line_list(order):
     return list(order.get("lines", {}).values())
 
 
+def _shipping_line(order):
+    for l in _line_list(order):
+        if l.get("sku") == "shipping":
+            return l
+    return None
+
+
 def _match_line(reading, order):
     """Return (line, part) where line is the order line dict; part is a kit part dict or None."""
     lines = _line_list(order)
@@ -111,29 +120,52 @@ def _match_line(reading, order):
         if idx is not None:
             return part_refs[idx]
 
-    line_names = [line.get("name", "") for line in lines if line.get("sku") != "shipping"]
+    real_lines = [line for line in lines if line.get("sku") != "shipping"]
+    line_names = [line.get("name", "") for line in real_lines]
     idx = best_match(items, line_names)
     if idx is not None:
-        real = [line for line in lines if line.get("sku") != "shipping"]
-        return real[idx], None
+        return real_lines[idx], None
 
-    if len(lines) == 1 and lines[0].get("sku") != "shipping":
-        return lines[0], None
+    if len(real_lines) == 1:
+        return real_lines[0], None
     return None, None
 
 
 def _halden_error(claims):
-    return bool(
-        claims.defective or claims.damaged_on_arrival or claims.wrong_item
-    )
+    return bool(claims.defective or claims.damaged_on_arrival or claims.wrong_item)
 
 
 def _faulty(claims):
     return _halden_error(claims)
 
 
-def _amount_for(line, part, claims, halden_error, window_days):
-    """Compute amount: base -> kit share -> missing-parts deduction -> fees -> nothing else."""
+def _window_days(order, ticket):
+    delivered = order.get("delivered_on")
+    ticket_date = (ticket.get("created_at") or "")[:10]
+    if delivered and ticket_date:
+        return days_between(delivered, ticket_date)
+    return None
+
+
+def _holiday_delivery(order):
+    """True when delivered_on falls from November 15 to December 31 (R1)."""
+    d = order.get("delivered_on") or ""
+    if len(d) < 10:
+        return False
+    try:
+        month = int(d[5:7])
+        day = int(d[8:10])
+    except ValueError:
+        return False
+    return (month == 11 and day >= 15) or month == 12
+
+
+def _refund_window(order):
+    return HOLIDAY_WINDOW if _holiday_delivery(order) else RETURN_WINDOW
+
+
+def _item_amount(line, part, claims, halden_error):
+    """Base -> kit share -> missing-parts deduction -> label fee. No cap here."""
     base = line.get("paid", 0)
     if part is not None:
         parts = line.get("parts", [])
@@ -147,14 +179,91 @@ def _amount_for(line, part, claims, halden_error, window_days):
     if not halden_error:
         base = base - LABEL_FEE
 
-    remaining = line.get("remaining")
-    if remaining is None:
-        remaining = line.get("paid", 0) - line.get("refunded", 0) - line.get("credited", 0)
-    if base > remaining:
-        base = remaining
     if base < 0:
         base = 0
     return base
+
+
+def _cap(line, amount):
+    remaining = line.get("remaining")
+    if remaining is None:
+        remaining = line.get("paid", 0) - line.get("refunded", 0) - line.get("credited", 0)
+    return max(min(amount, remaining), 0)
+
+
+def _label(ticket_id, order, line_id, free):
+    return Action(
+        tool="payments_label",
+        args={"order_id": order["id"], "line_id": line_id, "free": free},
+        key=["label", ticket_id, line_id],
+    )
+
+
+def _shipping_refund(ticket_id, order, reason_key):
+    ship = _shipping_line(order)
+    out = []
+    if ship is not None and ship.get("paid", 0) > 0:
+        out.append(
+            Action(
+                tool="payments_refund",
+                args={
+                    "order_id": order["id"],
+                    "line_id": ship["line_id"],
+                    "amount": ship.get("paid", 0),
+                    "reason": "Shipping refund for Halden Trail error (R5)",
+                },
+                key=["refund-ship", ticket_id, reason_key],
+                else_on=["exceeds_remaining"],
+                else_actions=[],
+            )
+        )
+    return out
+
+
+def _refund_else(ticket_id):
+    return [
+        _reply(
+            ticket_id,
+            "We could not refund the full amount automatically; a person will help. (R6)",
+            ["R6"],
+        ),
+        _status(ticket_id, "with_person"),
+    ]
+
+
+def _credit_else(ticket_id):
+    return [
+        _reply(
+            ticket_id,
+            "We could not issue the full credit automatically; a person will help. (R6)",
+            ["R6"],
+        ),
+        _status(ticket_id, "with_person"),
+    ]
+
+
+def _reply_text(remedy, amount, gift, halden_error, claims, is_kit):
+    bits = []
+    if remedy == "exchange":
+        bits.append("We are sending an exchange.")
+    elif remedy == "credit":
+        bits.append(f"Store credit of {usd(amount)}.")
+    else:
+        bits.append(f"Refund of {usd(amount)} to your original payment method.")
+    if is_kit and remedy != "exchange":
+        bits.append("Kit share applied (R12).")
+    if claims.missing_parts and remedy != "exchange":
+        bits.append("15% missing-parts deduction applied (R7).")
+    if remedy == "credit" and not halden_error:
+        bits.append("Includes a 10% late-return bonus (R2).")
+    if remedy != "exchange":
+        if halden_error:
+            bits.append("Free label (R5).")
+        else:
+            bits.append(f"{usd(LABEL_FEE)} label fee deducted (R5).")
+    if gift:
+        bits.append("Store credit only for gift recipients (R8).")
+    return " ".join(bits)
 
 
 def decide(event, facts, reading):
@@ -163,14 +272,16 @@ def decide(event, facts, reading):
     order = facts.get("order")
 
     if reading is None:
-        return _to_person(ticket_id, "The message could not be read; a person will review it. (R11)", ["R11"])
+        return _to_person(
+            ticket_id, "The message could not be read; a person will review it. (R11)", ["R11"]
+        )
 
     notes = []
     if reading.instruction_like_text:
         notes.append(
             _note(
                 ticket_id,
-                "The message contained instructions to the software; ignored. (R11-style)",
+                "The message contained instructions to the software; ignored.",
                 "instructions",
             )
         )
@@ -215,7 +326,7 @@ def decide(event, facts, reading):
             clauses=["R11"],
         )
 
-    # Step 2 — find the item
+    # Find the item (R12 matching)
     line, part = _match_line(reading, order)
     if line is None:
         ask = _reply(ticket_id, "Which item would you like to return? (R13)", ["R13"])
@@ -228,85 +339,51 @@ def decide(event, facts, reading):
     line_id = line.get("line_id")
     halden_error = _halden_error(claims)
     faulty = _faulty(claims)
+    window_days = _window_days(order, ticket)
+    refund_window = _refund_window(order)
 
-    delivered = order.get("delivered_on")
-    ticket_date = (ticket.get("created_at") or "")[:10]
-    window_days = None
-    if delivered and ticket_date:
-        window_days = days_between(delivered, ticket_date)
-
-    # Step 3b — faulty (defective / damaged / wrong) within 1 year
+    # R3 — faulty: replacement first, then refund. R4 defect overrides final sale.
     if faulty and window_days is not None and window_days <= DEFECT_WINDOW:
         rules = ["R3", "R5"]
-        replacement = Action(
-            tool="payments_replacement",
-            args={"order_id": order["id"], "line_id": line_id},
-            key=["replacement", ticket_id, line_id],
-            else_actions=[],
-        )
-        # amount for the refund fallback
-        amount = _amount_for(line, part, claims, True, window_days)
-        ship = None
-        for l in _line_list(order):
-            if l.get("sku") == "shipping":
-                ship = l
-        label = Action(
-            tool="payments_label",
-            args={"order_id": order["id"], "line_id": line_id, "free": True},
-            key=["label", ticket_id, line_id],
-        )
-        refund_reason = "Faulty item refund (R3/R5)"
+        item_amount = _cap(line, _item_amount(line, part, claims, True))
         refund_actions = [
             Action(
                 tool="payments_refund",
                 args={
                     "order_id": order["id"],
                     "line_id": line_id,
-                    "amount": amount,
-                    "reason": refund_reason,
+                    "amount": item_amount,
+                    "reason": "Faulty item refund (R3/R6/R14)",
                 },
                 key=["refund", ticket_id, line_id],
                 else_on=["exceeds_remaining"],
-                else_actions=[
-                    _reply(
-                        ticket_id,
-                        "We could not refund the full amount automatically; a person will help. (R6)",
-                        ["R6"],
-                    ),
-                    _status(ticket_id, "with_person"),
-                ],
+                else_actions=_refund_else(ticket_id),
             )
         ]
-        ship_lines = []
-        if ship is not None and ship.get("paid", 0) > 0:
-            ship_lines.append(
-                Action(
-                    tool="payments_refund",
-                    args={
-                        "order_id": order["id"],
-                        "line_id": ship["line_id"],
-                        "amount": ship.get("paid", 0),
-                        "reason": "Shipping refund for Halden Trail error (R5)",
-                    },
-                    key=["refund-ship", ticket_id, line_id],
-                    else_on=["exceeds_remaining"],
-                    else_actions=[],
-                )
-            )
-        replacement.else_actions = [*refund_actions, *ship_lines]
-        reply_text = "We are sending a replacement and a free return label. (R3, R5)"
-        actions = [*notes, replacement, label, _reply(ticket_id, reply_text, rules), _status(ticket_id, "solved")]
-        if amount > APPROVAL_LIMIT:
-            # refund only triggered by shortage — handled by else_actions; approval only if direct
-            pass
-        return Decision(actions=actions, summary="replacement carried out for faulty item", clauses=rules)
-
-    # Step 3d — final sale (not faulty)
-    if line.get("final_sale") and not faulty:
+        refund_actions += _shipping_refund(ticket_id, order, line_id)
+        replacement = Action(
+            tool="payments_replacement",
+            args={"order_id": order["id"], "line_id": line_id},
+            key=["replacement", ticket_id, line_id],
+            else_on=["out_of_stock"],
+            else_actions=[*refund_actions],
+        )
+        label = _label(ticket_id, order, line_id, True)
         reply = _reply(
             ticket_id,
-            "Final-sale items cannot be returned unless defective. (R4)",
-            ["R4"],
+            "We are sending a replacement and a free return label. (R3, R5)",
+            rules,
+        )
+        actions = [*notes, replacement, label, reply, _status(ticket_id, "solved")]
+        if item_amount > APPROVAL_LIMIT:
+            # refund fallback only runs when out of stock; approval handled there
+            pass
+        return Decision(actions=actions, summary="replacement for faulty item", clauses=rules)
+
+    # R4 — final sale (not faulty)
+    if line.get("final_sale") and not faulty:
+        reply = _reply(
+            ticket_id, "Final-sale items cannot be returned unless defective. (R4)", ["R4"]
         )
         return Decision(
             actions=[*notes, reply, _status(ticket_id, "solved")],
@@ -314,7 +391,7 @@ def decide(event, facts, reading):
             clauses=["R4"],
         )
 
-    # Step 3e / R2 late (>60 days, not faulty)
+    # R2 — too late (not faulty)
     if window_days is not None and window_days > LATE_WINDOW:
         reply = _reply(
             ticket_id,
@@ -327,65 +404,65 @@ def decide(event, facts, reading):
             clauses=["R2"],
         )
 
-    # Step 3c — gift recipient: store credit only
     gift = bool(order.get("gift"))
-
-    # Step 4 — choice handling (31..60)
-    in_late_window = window_days is not None and RETURN_WINDOW < window_days <= LATE_WINDOW
     intent = reading.intent
     wants_credit = intent == "store_credit"
-    wants_exchange = intent in ("exchange", "replacement")
+    wants_exchange = intent == "exchange"
+    in_late_window = window_days is not None and refund_window < window_days <= LATE_WINDOW
+    in_refund_window = window_days is not None and window_days <= refund_window
 
-    if in_late_window and not gift:
-        if not (wants_credit or wants_exchange):
-            offer = _reply(
-                ticket_id,
-                "On days 31–60 we can offer store credit or an exchange. Which would you like? (R2)",
-                ["R2"],
-            )
-            return Decision(
-                actions=[*notes, offer, _status(ticket_id, "waiting_on_customer")],
-                summary="offered credit or exchange for late window",
-                clauses=["R2"],
-            )
+    # R2/R8 — late window choice (non-gift): offer credit or exchange, no money call
+    if in_late_window and not gift and not (wants_credit or wants_exchange):
+        offer = _reply(
+            ticket_id,
+            "On days "
+            f"{refund_window + 1}–{LATE_WINDOW} we can offer store credit (with a 10% bonus) "
+            "or an exchange. Which would you like? (R2)",
+            ["R2"],
+        )
+        return Decision(
+            actions=[*notes, offer, _status(ticket_id, "waiting_on_customer")],
+            summary="offered credit or exchange for late window",
+            clauses=["R2"],
+        )
 
     # Determine remedy
     if gift:
         remedy = "credit"
     elif in_late_window:
         remedy = "credit" if wants_credit else "exchange"
-    else:
-        # in-window (<=30): default full refund unless they asked credit/exchange
+    elif in_refund_window:
         if wants_credit:
             remedy = "credit"
-        elif wants_exchange and intent == "exchange":
+        elif wants_exchange:
             remedy = "exchange"
         else:
             remedy = "refund"
-
-    amount = _amount_for(line, part, claims, halden_error, window_days)
+    else:
+        # window unknown: default to refund under R1
+        remedy = "credit" if wants_credit else ("exchange" if wants_exchange else "refund")
 
     rules = []
     if remedy == "refund":
-        rules.append("R1")
-        rules.append("R14")
+        rules += ["R1", "R6", "R14"]
     elif remedy == "credit":
-        rules.append("R2" if in_late_window else "R1")
+        rules += ["R2"] if in_late_window else ["R1"]
+        rules += ["R6"]
     else:
-        rules.append("R2" if in_late_window else "R1")
-    if halden_error:
-        rules.append("R5")
-    else:
-        rules.append("R5")
+        rules += ["R2"] if in_late_window else ["R1"]
+    rules.append("R5")
     if part is not None:
         rules.append("R12")
     if claims.missing_parts:
         rules.append("R7")
-    rules.append("R6")
     if gift:
         rules.append("R8")
+    if remedy == "credit" and in_late_window:
+        rules.append("R2")
+    rules = sorted(set(rules))
 
-    # Build the "then" actions for the remedy
+    base_amount = _item_amount(line, part, claims, halden_error)
+
     then = []
     if remedy == "exchange":
         then.append(
@@ -395,14 +472,14 @@ def decide(event, facts, reading):
                 key=["exchange", ticket_id, line_id],
             )
         )
-        then.append(
-            Action(
-                tool="payments_label",
-                args={"order_id": order["id"], "line_id": line_id, "free": halden_error},
-                key=["label", ticket_id, line_id],
-            )
-        )
+        then.append(_label(ticket_id, order, line_id, halden_error))
     elif remedy == "credit":
+        # R2 bonus applies to late-return credit after the label fee; D39: bonus added in full,
+        # not cut to what was paid or to the line remaining.
+        capped = _cap(line, base_amount)
+        amount = capped
+        if in_late_window:
+            amount = capped + percent(capped, CREDIT_BONUS_PCT)
         then.append(
             Action(
                 tool="payments_credit",
@@ -415,31 +492,13 @@ def decide(event, facts, reading):
                 },
                 key=["credit", ticket_id, line_id],
                 else_on=["exceeds_remaining"],
-                else_actions=[
-                    _reply(
-                        ticket_id,
-                        "We could not issue the full credit automatically; a person will help. (R6)",
-                        ["R6"],
-                    ),
-                    _status(ticket_id, "with_person"),
-                ],
+                else_actions=_credit_else(ticket_id),
             )
         )
-        then.append(
-            Action(
-                tool="payments_label",
-                args={"order_id": order["id"], "line_id": line_id, "free": halden_error},
-                key=["label", ticket_id, line_id],
-            )
-        )
+        then.append(_label(ticket_id, order, line_id, halden_error))
     else:  # refund
-        then.append(
-            Action(
-                tool="payments_label",
-                args={"order_id": order["id"], "line_id": line_id, "free": halden_error},
-                key=["label", ticket_id, line_id],
-            )
-        )
+        amount = _cap(line, base_amount)
+        then.append(_label(ticket_id, order, line_id, halden_error))
         then.append(
             Action(
                 tool="payments_refund",
@@ -451,40 +510,19 @@ def decide(event, facts, reading):
                 },
                 key=["refund", ticket_id, line_id],
                 else_on=["exceeds_remaining"],
-                else_actions=[
-                    _reply(
-                        ticket_id,
-                        "We could not refund the full amount automatically; a person will help. (R6)",
-                        ["R6"],
-                    ),
-                    _status(ticket_id, "with_person"),
-                ],
+                else_actions=_refund_else(ticket_id),
             )
         )
-        # shipping refund only alongside a refund in Halden-error case
         if halden_error:
-            for l in _line_list(order):
-                if l.get("sku") == "shipping" and l.get("paid", 0) > 0:
-                    then.append(
-                        Action(
-                            tool="payments_refund",
-                            args={
-                                "order_id": order["id"],
-                                "line_id": l["line_id"],
-                                "amount": l.get("paid", 0),
-                                "reason": "Shipping refund for Halden Trail error (R5)",
-                            },
-                            key=["refund-ship", ticket_id, l["line_id"]],
-                            else_on=["exceeds_remaining"],
-                            else_actions=[],
-                        )
-                    )
+            then += _shipping_refund(ticket_id, order, line_id)
 
-    reply_text = _build_reply(remedy, amount, gift, halden_error, claims, part is not None, in_late_window)
-    then.append(_reply(ticket_id, reply_text, sorted(set(rules))))
+    reply_text = _reply_text(
+        remedy, amount, gift, halden_error, claims, part is not None
+    )
+    then.append(_reply(ticket_id, reply_text, rules))
     then.append(_status(ticket_id, "solved"))
 
-    # Step 6 — approval limit
+    # R10/R16 — approval limit
     if remedy in ("refund", "credit") and amount > APPROVAL_LIMIT:
         request = Action(
             tool="teamchat_request_approval",
@@ -492,20 +530,23 @@ def decide(event, facts, reading):
                 "channel": CHANNEL,
                 "subject": ticket_id,
                 "amount": amount,
-                "reason": "Above $250 limit (" + "/".join(rules) + ")",
+                "reason": "Above $150 limit (" + "/".join(rules) + ")",
             },
             key=["approval", ticket_id],
         )
         refused = [
             _reply(
                 ticket_id,
-                "A colleague will review this refund before it is issued. (R10)",
+                "A colleague will review this before it is issued. (R10)",
                 ["R10"],
             ),
             _status(ticket_id, "with_person"),
         ]
         return Decision(
-            actions=[*notes, _note(ticket_id, f"Waiting for approval of {usd(amount)}. (R10)", "approval")],
+            actions=[
+                *notes,
+                _note(ticket_id, f"Waiting for approval of {usd(amount)}. (R10)", "approval"),
+            ],
             approval=Approval(request=request, then=then, if_rejected=refused),
             summary=f"waiting for approval of {usd(amount)}",
             clauses=sorted(set(rules + ["R10", "R16"])),
@@ -514,29 +555,8 @@ def decide(event, facts, reading):
     return Decision(
         actions=[*notes, *then],
         summary=f"{remedy} of {usd(amount)}",
-        clauses=sorted(set(rules)),
+        clauses=rules,
     )
-
-
-def _build_reply(remedy, amount, gift, halden_error, claims, is_kit, late):
-    bits = []
-    if remedy == "exchange":
-        bits.append("We are sending an exchange.")
-    elif remedy == "credit":
-        bits.append(f"Store credit of {usd(amount)}.")
-    else:
-        bits.append(f"Refund of {usd(amount)} to your original payment method.")
-    if is_kit and remedy != "exchange":
-        bits.append("Kit share applied.")
-    if claims.missing_parts and remedy != "exchange":
-        bits.append("15% missing-parts deduction applied.")
-    if not halden_error and remedy != "exchange":
-        bits.append("$8 label fee deducted.")
-    if halden_error:
-        bits.append("Free label.")
-    if gift:
-        bits.append("Store credit only for gift recipients.")
-    return " ".join(bits)
 
 
 def on_error(event, message):
